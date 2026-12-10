@@ -49,7 +49,7 @@ jobs:
           else
             echo "SUCCESS: No native ELF TLS symbols found. Compatible with Android 9."
           fi
-          cp "$SO_FILE" ./hbmame_libretro_android.so
+          
 
       - name: Upload Android 9 core artifact
         uses: actions/upload-artifact@v4
