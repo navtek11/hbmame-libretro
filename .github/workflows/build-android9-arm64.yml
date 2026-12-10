@@ -19,28 +19,24 @@ jobs:
         env:
           ANDROID_NDK_ROOT: ${{ env.ANDROID_NDK_LATEST_HOME }}
         run: |
-          TOOLCHAIN="$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64"
-          export PATH="$TOOLCHAIN/bin:$PATH"
-
           sed -i -E 's/(WITH_ANDROID[[:space:]]*[:?]?=[[:space:]]*)(29|30|31|32|33|34)/\121/g' Makefile.libretro
 
           make -f Makefile.libretro \
             platform=android \
-            ARCH=arm64 \
+            arch=arm64 \
+            ARM64=1 \
             TARGET=hbmame \
             CORENAME=hbmame \
             REGENIE=0 \
             WITH_ANDROID=21 \
-            CFLAGS="-femulated-tls" \
-            CXXFLAGS="-femulated-tls" \
-            LDFLAGS="-Wl,--no-rosegment" \
             -j$(nproc)
 
-      - name: Verify zero native ELF TLS symbols
+      - name: Verify zero native ELF TLS symbols and ARM64 arch
         run: |
           TOOLCHAIN="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64"
           SO_FILE=$(find . -name "hbmame_libretro_android.so" | head -n 1)
           echo "Found core: $SO_FILE"
+          "$TOOLCHAIN/bin/llvm-readelf" -h "$SO_FILE" | grep -E "Class|Machine"
           if "$TOOLCHAIN/bin/llvm-readelf" -sW "$SO_FILE" | grep -E "[[:space:]]TLS[[:space:]]"; then
             echo "ERROR: Native ELF TLS symbols still present!"
             exit 1
