@@ -1,0 +1,57 @@
+name: Build HBMAME Android 9 (API 21)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-android9-arm64:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential python3 zip unzip
+
+      - name: Build hbmame_libretro_android.so for Android 9 (API 21)
+        env:
+          ANDROID_NDK_ROOT: ${{ env.ANDROID_NDK_LATEST_HOME }}
+        run: |
+          TOOLCHAIN="$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64"
+          export PATH="$TOOLCHAIN/bin:$PATH"
+
+          sed -i -E 's/(WITH_ANDROID[[:space:]]*[:?]?=[[:space:]]*)(29|30|31|32|33|34)/\121/g' Makefile.libretro
+
+          make -f Makefile.libretro \
+            platform=android \
+            ARCH=arm64 \
+            TARGET=hbmame \
+            CORENAME=hbmame \
+            REGENIE=0 \
+            WITH_ANDROID=21 \
+            CFLAGS="-femulated-tls" \
+            CXXFLAGS="-femulated-tls" \
+            LDFLAGS="-Wl,--no-rosegment" \
+            -j$(nproc)
+
+      - name: Verify zero native ELF TLS symbols
+        run: |
+          TOOLCHAIN="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64"
+          SO_FILE=$(find . -name "hbmame_libretro_android.so" | head -n 1)
+          echo "Found core: $SO_FILE"
+          if "$TOOLCHAIN/bin/llvm-readelf" -sW "$SO_FILE" | grep -E "[[:space:]]TLS[[:space:]]"; then
+            echo "ERROR: Native ELF TLS symbols still present!"
+            exit 1
+          else
+            echo "SUCCESS: No native ELF TLS symbols found. Compatible with Android 9."
+          fi
+          cp "$SO_FILE" ./hbmame_libretro_android.so
+
+      - name: Upload Android 9 core artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: hbmame_libretro_android_api21
+          path: hbmame_libretro_android.so
+          
