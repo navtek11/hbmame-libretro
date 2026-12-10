@@ -5,35 +5,41 @@ on:
 
 jobs:
   build-android9-arm64:
-    runs-on: ubuntu-22.04
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+    runs-on: ubuntu-latest
 
-      - name: Install build dependencies
+    steps:
+      - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential python3 zip unzip
+          sudo apt-get install -y openjdk-25-jdk wget unzip cmake ninja-build
 
-      - name: Build hbmame_libretro_android.so for Android 9 (API 21)
-        env:
-          ANDROID_NDK_ROOT: ${{ env.ANDROID_NDK_LATEST_HOME }}
+      - name: Setup Android NDK
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r25c
+
+      - uses: actions/checkout@v4
+
+      - name: Build
+        shell: bash
         run: |
-          sed -i -E 's/(WITH_ANDROID[[:space:]]*[:?]?=[[:space:]]*)(29|30|31|32|33|34)/\121/g' Makefile.libretro
+          export TOOLCHAIN=$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64
+          export API=21
+          export ANDROID_NDK_LLVM="$TOOLCHAIN"
+          export ANDROID_NDK_ARM64="$TOOLCHAIN/bin/aarch64-linux-android21"
 
           make -f Makefile.libretro \
-            platform=android \
-            arch=arm64 \
-            ARM64=1 \
-            TARGET=hbmame \
-            CORENAME=hbmame \
-            REGENIE=0 \
-            WITH_ANDROID=21 \
+            platform=android-arm64 \
+            OVERRIDE_CC="$TOOLCHAIN/bin/aarch64-linux-android${API}-clang -femulated-tls -Wl,--no-rosegment" \
+            OVERRIDE_CXX="$TOOLCHAIN/bin/aarch64-linux-android${API}-clang++ -femulated-tls -Wl,--no-rosegment" \
+            OVERRIDE_AR="$TOOLCHAIN/bin/llvm-ar" \
+            WITH_ANDROID="21" \
+            CROSS_BUILD=1 \
             -j$(nproc)
 
       - name: Verify zero native ELF TLS symbols and ARM64 arch
         run: |
-          TOOLCHAIN="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64"
+          TOOLCHAIN="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64"
           SO_FILE=$(find . -name "hbmame_libretro_android.so" | head -n 1)
           echo "Found core: $SO_FILE"
           "$TOOLCHAIN/bin/llvm-readelf" -h "$SO_FILE" | grep -E "Class|Machine"
@@ -50,4 +56,3 @@ jobs:
         with:
           name: hbmame_libretro_android_api21
           path: hbmame_libretro_android.so
-          
